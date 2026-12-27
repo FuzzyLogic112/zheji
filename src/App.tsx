@@ -122,9 +122,12 @@ export default function App() {
   const fileRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sequence = useRef(0);
-  const drag = useRef<{ x: number; y: number; mode: "cover" | "crop" } | null>(
-    null,
-  );
+  const drag = useRef<{
+    x: number;
+    y: number;
+    pointerId: number;
+    mode: "cover" | "crop";
+  } | null>(null);
   const edit = history.current;
   const currentCover = edit.covers.find((c) => c.id === selected);
 
@@ -172,6 +175,7 @@ export default function App() {
     setDirty(true);
   }
   function closeImage() {
+    cancelDrag();
     revision.current++;
     setPreviewReady(false);
     sequence.current++;
@@ -186,6 +190,7 @@ export default function App() {
     setConfirm(null);
   }
   async function openFile(file: File) {
+    cancelDrag();
     const seq = ++sequence.current;
     busyRef.current = true;
     setBusy(true);
@@ -244,6 +249,8 @@ export default function App() {
   function pointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     if (
       !source ||
+      drag.current ||
+      !e.isPrimary ||
       busyRef.current ||
       !previewReady ||
       (e.pointerType === "mouse" && e.button !== 0)
@@ -251,17 +258,17 @@ export default function App() {
       return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { ...point(e), mode };
+    drag.current = { ...point(e), mode, pointerId: e.pointerId };
     setSelected(null);
   }
   function pointerMove(e: ReactPointerEvent<HTMLDivElement>) {
-    if (drag.current && source)
+    if (drag.current?.pointerId === e.pointerId && source)
       setDraft(
         normalizeBox(drag.current, point(e), source.width, source.height),
       );
   }
   function pointerUp(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!drag.current || !source) return;
+    if (drag.current?.pointerId !== e.pointerId || !source) return;
     const box = normalizeBox(
       drag.current,
       point(e),
@@ -282,7 +289,8 @@ export default function App() {
       setSelected(id);
     }
   }
-  function cancelDrag() {
+  function cancelDrag(e?: ReactPointerEvent<HTMLDivElement>) {
+    if (e && drag.current?.pointerId !== e.pointerId) return;
     drag.current = null;
     setDraft(null);
   }
